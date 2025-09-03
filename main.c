@@ -67,6 +67,13 @@ __interrupt void INT_myEPWM1_ISR(void)
 }
 
 
+//
+// DMA Initialize
+//
+extern uint16_t dma0DstBuf[64];
+const void* myDmaSrcAdr = (const void* )ADCARESULT_BASE;
+const void* myDmaDstAdr = (const void* )dma0DstBuf;
+
 
 void main(void)
 {

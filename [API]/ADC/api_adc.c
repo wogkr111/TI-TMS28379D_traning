@@ -1,10 +1,13 @@
 #include "common.h"
-
 #include "api_adc.h"
 
-static uint16_t adcBuf[API_ADC_END];
+#define USE_DMA_BUF             true
 
-#ifdef INT_myADC0_1_INTERRUPT_ACK_GROUP
+static uint16_t adcBuf[API_ADC_END];
+#pragma DATA_SECTION(dma0DstBuf, "ramgs1");
+uint16_t dma0DstBuf[64];
+
+
  __interrupt void INT_myADC0_1_ISR(void)
 {
     //Read the round-robin pointer to determine which burst just completed
@@ -19,9 +22,11 @@ static uint16_t adcBuf[API_ADC_END];
     switch(rrPointer)
     {
     case 15:
+    #if USE_DMA_BUF == false // DMA 에서 처리
         adcBuf[0] = ADC_readResult(ADCARESULT_BASE, ADC_SOC_NUMBER0);
         adcBuf[1] = ADC_readResult(ADCARESULT_BASE, ADC_SOC_NUMBER1);
         adcBuf[2] = ADC_readResult(ADCARESULT_BASE, ADC_SOC_NUMBER2);
+    #endif
         burstIntSource = ADC_INT_NUMBER1; // user define
         break;
     default:
@@ -43,10 +48,14 @@ static uint16_t adcBuf[API_ADC_END];
     // Acknowledge the interrupt
     Interrupt_clearACKGroup(INT_myADC0_1_INTERRUPT_ACK_GROUP);
 }
+
+
+#if USE_DMA_BUF == true
+ __interrupt void INT_myDMA0_ISR(void)
+ {
+    Interrupt_clearACKGroup(INT_myDMA0_INTERRUPT_ACK_GROUP);
+ }
 #endif
-
-
-
 
 
 inline uint16_t ApiAdcGet(eApiAdcCh ch)
@@ -64,6 +73,9 @@ inline uint16_t ApiAdcGet(eApiAdcCh ch)
     // adcBuf[0] = ADC_readResult(ADCARESULT_BASE, ADC_SOC_NUMBER0);
     // adcBuf[1] = ADC_readResult(ADCARESULT_BASE, ADC_SOC_NUMBER1);
     // adcBuf[2] = ADC_readResult(ADCARESULT_BASE, ADC_SOC_NUMBER2);
-
+#if USE_DMA_BUF == false
     return adcBuf[ch];
+#else
+    return dma0DstBuf[ch];
+#endif
 }
