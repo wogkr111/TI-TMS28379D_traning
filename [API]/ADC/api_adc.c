@@ -3,9 +3,13 @@
 
 #define USE_DMA_BUF             true
 
+
+#if USE_DMA_BUF == false // DMA 에서 처리
 static uint16_t adcBuf[API_ADC_END];
+#endif
+
 #pragma DATA_SECTION(dma0DstBuf, "ramgs1");
-uint16_t dma0DstBuf[64];
+volatile uint16_t dma0DstBuf[64];
 
 
  __interrupt void INT_myADC0_1_ISR(void)
@@ -78,4 +82,10 @@ inline uint16_t ApiAdcGet(eApiAdcCh ch)
 #else
     return dma0DstBuf[ch];
 #endif
+}
+
+
+inline int16_t ApiAdcGetTemp(void)
+{
+    return ADC_getTemperatureC(dma0DstBuf[API_ADCA_CH4], 3.0f);
 }

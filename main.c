@@ -57,7 +57,7 @@
 #include "[API]/timer/api_tim.h"
 #include "[API]/srl/api_srl.h"
 #include "[API]/flash/api_flash.h"
-#include "[API]/adc/api_adc.h"
+#include "[API]/ADC/api_adc.h"
 
 
 __interrupt void INT_myEPWM1_ISR(void)
@@ -156,8 +156,11 @@ void main(void)
 
         if(ApiTimerGetExpire(&t3))
         {
-
-            ApiSrlPrintf("%6lu\t%u\t%u\t%u\r\n", sysTick, ApiAdcGet(API_ADCA_CH1), ApiAdcGet(API_ADCA_CH2), ApiAdcGet(API_ADCA_CH3));
+            ApiSrlPrintf("%6lu\t%u\t%u\t%u\t%d\r\n", sysTick, 
+                                                        ApiAdcGet(API_ADCA_CH1), 
+                                                        ApiAdcGet(API_ADCA_CH2), 
+                                                        ApiAdcGet(API_ADCA_CH3), 
+                                                        ApiAdcGetTemp());
         }
 
 

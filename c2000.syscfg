@@ -11,6 +11,7 @@
  */
 const adc       = scripting.addModule("/driverlib/adc.js", {}, false);
 const adc1      = adc.addInstance();
+const asysctl   = scripting.addModule("/driverlib/asysctl.js");
 const led       = scripting.addModule("/driverlib/board_components/led", {}, false);
 const led1      = led.addInstance();
 const led2      = led.addInstance();
@@ -60,6 +61,9 @@ adc1.soc3SampleWindow               = 100;
 adc1.soc3Channel                    = "ADC_CH_ADCIN13";
 adc1.adcInt1.enableInterrupt        = true;
 scripting.suppress("The maximum frequency of ADC for this device is 50MHz\\. ADC Clock Prescaler should be selected accordingly\\.", adc1, "adcClockPrescaler");
+
+asysctl.lockTemperatureSensor   = true;
+asysctl.enableTemperatureSensor = true;
 
 led1.$name                  = "myBoardLED0";
 led1.gpio.$name             = "OPLED_BL";
