@@ -3,22 +3,31 @@
 #include <stdio.h>
 
 
-const uint32_t sciBaseArr[API_SRL_END] =  {mySCIB_BASE};
-const uint32_t sciTxAckGrpArr[API_SRL_END] =  {INT_mySCIB_TX_INTERRUPT_ACK_GROUP};
-const uint32_t sciRxAckGrpArr[API_SRL_END] =  {INT_mySCIB_RX_INTERRUPT_ACK_GROUP};
+const uint32_t sciBaseArr[API_SRL_END] =  {mySCIA_BASE, mySCIB_BASE,};
+const uint32_t sciTxAckGrpArr[API_SRL_END] =  {INT_mySCIA_TX_INTERRUPT_ACK_GROUP, INT_mySCIB_TX_INTERRUPT_ACK_GROUP};
+const uint32_t sciRxAckGrpArr[API_SRL_END] =  {INT_mySCIA_RX_INTERRUPT_ACK_GROUP, INT_mySCIB_RX_INTERRUPT_ACK_GROUP};
 
 typedef struct
 {
     uint16_t buf[512];
     uint16_t head;
     uint16_t tail;
-}stSwFifo;
-
+}stTxSwFifo;
+typedef struct
+{
+    uint16_t buf[512];
+    uint16_t head;
+    uint16_t tail;
+}stRxSwFifo;
 #pragma DATA_SECTION(swTxFifo, "ramgsRarge")
 #pragma DATA_SECTION(swRxFifo, "ramgsRarge")
-stSwFifo swTxFifo[API_SRL_END] = {{0,}};
-stSwFifo swRxFifo[API_SRL_END] = {{0,}};
+stTxSwFifo swTxFifo[API_SRL_END] = {{0,}};
+stRxSwFifo swRxFifo[API_SRL_END] = {{0,}};
 
+#ifndef _FLASH
+#pragma DATA_SECTION(printfBuf, "ramgsRarge")
+#endif
+static char printfBuf[512];
 
 
 inline static int getTxUsedSize(eApiSrlCh ch)
@@ -58,6 +67,64 @@ inline static void RxFifoPush(eApiSrlCh ch,  uint8_t* src, int len)
 }
 
 
+ __interrupt void INT_mySCIA_TX_ISR(void)
+{
+    const int CH = API_SRLA;
+    const uint32_t SCI_BASE = sciBaseArr[CH];
+    const uint32_t isrAckGrp = sciTxAckGrpArr[CH];
+    
+    int usedSize;
+    if((usedSize = getTxUsedSize((eApiSrlCh)CH)) > 0) // is next data
+    {
+        // SCI_writeCharArray 는 매우 느림!!
+        // SCI_writeCharArray 를 사용한다면, 최대 길이를 15로 설정할것
+        // My_SCI_writeCharArray 는 SCI FIFO 설정이 옳바르며, 이 ISR 진입시점에서 TI FIFO가 완전히 비어있음을 가정하고 있음 
+        int len = (usedSize > 16)? 16 : usedSize;
+
+        if((ARRAY_LEN(swRxFifo[CH].buf) - swTxFifo[CH].tail) <= len)
+        {
+            int fstLen = ARRAY_LEN(swTxFifo[CH].buf) - swTxFifo[CH].tail;
+            My_SCI_writeCharArray(SCI_BASE, swTxFifo[CH].buf + swTxFifo[CH].tail, fstLen);
+            swTxFifo[CH].tail = 0;
+            len -= fstLen;
+        }
+
+        My_SCI_writeCharArray(SCI_BASE, swTxFifo[CH].buf + swTxFifo[CH].tail, len);
+        swTxFifo[CH].tail += len;
+    }
+    else // sw fifo end
+    {
+        SCI_disableInterrupt(SCI_BASE, SCI_INT_TXFF);
+    #if 0
+        HWREGH(myECAP0_BASE + ECAP_O_TSCTR) = 0; // ECAP Counter Clear
+        ECAP_startCounter(myECAP0_BASE); // for TX COMPLETE EVENT (RS485 DE PIN CLEAR)
+    #endif
+    }
+
+    SCI_clearInterruptStatus(SCI_BASE, SCI_INT_TXFF);
+    Interrupt_clearACKGroup(isrAckGrp);
+}
+
+ __interrupt void INT_mySCIA_RX_ISR(void)
+{
+    const int CH = API_SRLA;
+    const uint32_t sciBase = sciBaseArr[CH];
+    const uint16_t isrAckGrp = sciRxAckGrpArr[CH];
+    
+    uint16_t rxArr[16];
+    uint16_t readLen = SCI_getRxFIFOStatus(sciBase);
+    SCI_readCharArray(sciBase, rxArr, readLen);
+
+    if(readLen <= getRxFreeSize((eApiSrlCh)CH))
+        RxFifoPush((eApiSrlCh)CH,  rxArr, readLen);
+
+    SCI_clearOverflowStatus(sciBase);
+    SCI_clearInterruptStatus(sciBase, SCI_INT_RXFF);
+    Interrupt_clearACKGroup(isrAckGrp);
+}
+
+
+
 // TX COMPLETE
 __interrupt void INT_myECAP0_ISR(void)
 {
@@ -89,7 +156,10 @@ __interrupt void INT_myECAP0_ISR(void)
             len -= fstLen;
         }
 
-        My_SCI_writeCharArray(sciBase, swTxFifo[API_SRLB].buf + swTxFifo[API_SRLB].tail, len);
+        if(len > 0)
+        {
+            My_SCI_writeCharArray(sciBase, swTxFifo[API_SRLB].buf + swTxFifo[API_SRLB].tail, len);
+        }
         swTxFifo[API_SRLB].tail += len;
     }
     else // sw fifo end
@@ -184,10 +254,6 @@ int ApiSrlRxBytesToRead(eApiSrlCh ch) // true : rx is empty
 }
 
 
-#ifndef _FLASH
-#pragma DATA_SECTION(printfBuf, "ramgsRarge")
-#endif
-static char printfBuf[512];
 
 int ApiSrlPrintf(const char* str, ...) // only SRLB
 {
@@ -198,7 +264,7 @@ int ApiSrlPrintf(const char* str, ...) // only SRLB
     len = vsprintf(printfBuf, str, ap);
     va_end(ap);
 
-    ApiSrlWrite(API_SRLB, (uint16_t *)printfBuf, len);
+    ApiSrlWrite(API_SRLA, (uint16_t *)printfBuf, len);
 
     return len;
 }

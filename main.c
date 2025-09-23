@@ -161,6 +161,7 @@ void main(void)
                                                         ApiAdcGet(API_ADCA_CH2), 
                                                         ApiAdcGet(API_ADCA_CH3), 
                                                         ApiAdcGetTemp());
+            ApiSrlWrite(API_SRLA, "ABCDEF\r\n", 8);
         }
 
 

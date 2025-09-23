@@ -5,7 +5,7 @@
 
 typedef enum
 {
-    //API_SRLA,
+    API_SRLA,
     API_SRLB,
     //API_SRLC,
     //API_SRLD,

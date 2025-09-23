@@ -32,6 +32,7 @@ const gpio      = scripting.addModule("/driverlib/gpio.js", {}, false);
 const gpio3     = gpio.addInstance();
 const sci       = scripting.addModule("/driverlib/sci.js", {}, false);
 const sci1      = sci.addInstance();
+const sci2      = sci.addInstance();
 
 /**
  * Write custom configuration values to the imported modules.
@@ -193,9 +194,22 @@ sci1.txQual.$name               = "myGPIOQUAL1";
 sci1.sciRXInt.enableInterrupt   = true;
 sci1.sciTXInt.enableInterrupt   = true;
 
+sci2.$name                      = "mySCIA";
+sci2.selectRegisteredInterrupts = ["registerRxInt","registerTxInt"];
+sci2.enabledFIFOInterrupts      = ["SCI_INT_RXFF","SCI_INT_TXFF"];
+sci2.rxFifo                     = "SCI_FIFO_RX1";
+sci2.baudRates                  = 250000;
+sci2.sci.scirxdPin.$assign      = "GPIO43";
+sci2.sci.scitxdPin.$assign      = "GPIO42";
+sci2.rxQual.$name               = "myGPIOQUAL2";
+sci2.txQual.$name               = "myGPIOQUAL3";
+sci2.sciRXInt.enableInterrupt   = true;
+sci2.sciTXInt.enableInterrupt   = true;
+
 /**
  * Pinmux solution for unlocked pins/peripherals. This ensures that minor changes to the automatic solver in a future
  * version of the tool will not impact the pinmux you originally saw.  These lines can be completely deleted in order to
  * re-solve from scratch.
  */
 epwm3.epwm.$suggestSolution = "EPWM4";
+sci2.sci.$suggestSolution   = "SCIA";
