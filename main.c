@@ -66,6 +66,50 @@ __interrupt void INT_myEPWM1_ISR(void)
     Interrupt_clearACKGroup(INT_myEPWM1_INTERRUPT_ACK_GROUP);
 }
 
+uint16_t can1_0_cnt = 0;
+uint16_t can1_1_cnt = 0;
+uint16_t msgObjID = 0;
+
+__interrupt void INT_myCAN1_0_ISR(void)
+{
+    can1_0_cnt++;
+    
+    const uint32_t CAN_BASE = CANB_BASE;
+    union
+    {
+        uint32_t u32;
+        struct
+        {
+            uint32_t INT0ID  : 16;
+            uint32_t INT1ID  : 8;
+            uint32_t reserve : 7;
+            uint32_t err     : 1;
+        };
+    }int_src;
+
+
+    int_src.u32 = CAN_getInterruptCause(CAN_BASE);
+
+    if(int_src.err != 0) // error
+    {
+        CAN_clearInterruptStatus(CAN_BASE, CAN_INT_INT0ID_STATUS);
+    }
+    
+    if(int_src.INT0ID - 1 <= 31)
+    {
+        msgObjID = int_src.INT0ID;
+    }
+
+    CAN_clearInterruptStatus(CAN_BASE, int_src.INT0ID);
+    CAN_clearGlobalInterruptStatus(CAN_BASE, CAN_GLOBAL_INT_CANINT0);
+    Interrupt_clearACKGroup(INT_myCAN1_0_INTERRUPT_ACK_GROUP);
+}
+
+__interrupt void INT_myCAN1_1_ISR(void)
+{
+    can1_1_cnt++;
+    Interrupt_clearACKGroup(INT_myCAN1_1_INTERRUPT_ACK_GROUP);
+}
 
 //
 // DMA Initialize
@@ -122,7 +166,7 @@ void main(void)
 
     ApiTimerStart(&t1, 100,200);
     ApiTimerStart(&t2, 500,2);
-    ApiTimerStart(&t3, 100,25);
+    ApiTimerStart(&t3, 100,100);
 
 
     GPIO_writePin(OPLED_BL, 1);
@@ -156,12 +200,15 @@ void main(void)
 
         if(ApiTimerGetExpire(&t3))
         {
-            ApiSrlPrintf("%6lu\t%u\t%u\t%u\t%d\r\n", sysTick, 
-                                                        ApiAdcGet(API_ADCA_CH1), 
-                                                        ApiAdcGet(API_ADCA_CH2), 
-                                                        ApiAdcGet(API_ADCA_CH3), 
-                                                        ApiAdcGetTemp());
-            ApiSrlWrite(API_SRLA, "ABCDEF\r\n", 8);
+            // ApiSrlPrintf("%6lu\t%u\t%u\t%u\t%d\r\n", sysTick, 
+            //                                             ApiAdcGet(API_ADCA_CH1), 
+            //                                             ApiAdcGet(API_ADCA_CH2), 
+            //                                             ApiAdcGet(API_ADCA_CH3), 
+            //                                             ApiAdcGetTemp());
+            ApiSrlPrintf("%6lu\t%u\t%u\r\n", sysTick, can1_0_cnt, can1_1_cnt);
+            uint16_t dat[8] = {0x0123,0x4567,0x89AB,0xCDEF,0xAA,0xAA,0xAA,0xAA};
+            //CAN_sendMessage(myCAN1_BASE, 2, 8, dat);
+            CAN_sendMessage_16bit(myCAN1_BASE, 2, 8, dat);
         }
 
 
